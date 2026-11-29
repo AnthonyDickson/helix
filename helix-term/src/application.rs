@@ -1234,7 +1234,17 @@ impl Application {
         // 1. If there is no pop-up overlay, jump directly (Replace).
         // 2. If there is a pop-up overlay, unless the LSP forces take_focus, only load in the background (Load) to prevent interruption of input.
         // Note: We assume layer_count() == 1 means only the EditorView is present (no popups/overlays).
-        let action = if self.compositor.layer_count() == 1 {
+        // 3. If the document is already in the focused view, there is nothing to switch to, so only
+        //    move the selection (Load). Replace would leave insert mode, e.g. when a server places
+        //    the cursor after applying a completion's command.
+        let canonical_path = helix_stdx::path::canonicalize(path);
+        let already_focused = self
+            .editor
+            .document_id_by_path(&canonical_path)
+            .is_some_and(|id| id == view!(self.editor).doc);
+        let action = if already_focused {
+            helix_view::editor::Action::Load
+        } else if self.compositor.layer_count() == 1 {
             helix_view::editor::Action::Replace
         } else {
             match take_focus {
